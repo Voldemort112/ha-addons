@@ -242,3 +242,93 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/ha_routes.py src-s
          except HTTPException:
              live_states = []
  
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/index.html src-supervisor/web_ui/static/index.html
+--- src/web_ui/static/index.html	2027-01-01 15:50:30.345816873 +0000
++++ src-supervisor/web_ui/static/index.html	2027-01-01 16:21:35.547594761 +0000
+@@ -1,6 +1,22 @@
+ <!DOCTYPE html>
+ <html lang="hu">
+ <head>
++    <script>
++    // HA ingress: az abszolút /api és /static hívásokat az ingress
++    // előtag alá irányítjuk, különben a HA gyökerére mennének.
++    (function () {
++        var m = location.pathname.match(/^(\/api\/hassio_ingress\/[^\/]+)/);
++        if (!m) return;
++        var prefix = m[1];
++        var nativeFetch = window.fetch.bind(window);
++        window.fetch = function (url, opts) {
++            if (typeof url === "string" && url.charAt(0) === "/" && url.indexOf(prefix) !== 0) {
++                url = prefix + url;
++            }
++            return nativeFetch(url, opts);
++        };
++    })();
++    </script>
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Energy Analyzer</title>
+@@ -247,9 +263,9 @@
+             font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.4); z-index: 999;
+         }
+     </style>
+-    <link rel="stylesheet" href="/static/css/ha_theme.css?v=2">
+-    <script src="/static/js/i18n.js"></script>
+-    <script src="/static/js/auth_overlay.js"></script>
++    <link rel="stylesheet" href="static/css/ha_theme.css?v=2">
++    <script src="static/js/i18n.js"></script>
++    <script src="static/js/auth_overlay.js"></script>
+ </head>
+ <body>
+ 
+@@ -2574,22 +2590,22 @@
+         }
+     });
+ </script>
+-<script src="/static/js/entities.js"></script>
+-<script src="/static/js/global_edit.js"></script>
+-<script src="/static/js/dashboard/dashboard_shell.js"></script>
+-<script src="/static/js/hvac_params.js"></script>
+-<script src="/static/js/entity_grouping.js"></script>
+-<script src="/static/js/dashboard/tab_overview.js"></script>
+-<script src="/static/js/dashboard/tab_heating.js"></script>
+-<script src="/static/js/dashboard/tab_rooms.js"></script>
+-<script src="/static/js/dashboard/tab_solar.js"></script>
+-<script src="/static/js/system_general.js"></script>
+-<script src="/static/js/ha_layout.js"></script>
+-<script src="/static/js/analysis_view.js"></script>
+-<script src="/static/js/roi_view.js"></script>
+-<script src="/static/js/energy_costs_view.js"></script>
+-<script src="/static/js/charts_view.js"></script>
+-<script src="/static/js/ha_publish_view.js"></script>
++<script src="static/js/entities.js"></script>
++<script src="static/js/global_edit.js"></script>
++<script src="static/js/dashboard/dashboard_shell.js"></script>
++<script src="static/js/hvac_params.js"></script>
++<script src="static/js/entity_grouping.js"></script>
++<script src="static/js/dashboard/tab_overview.js"></script>
++<script src="static/js/dashboard/tab_heating.js"></script>
++<script src="static/js/dashboard/tab_rooms.js"></script>
++<script src="static/js/dashboard/tab_solar.js"></script>
++<script src="static/js/system_general.js"></script>
++<script src="static/js/ha_layout.js"></script>
++<script src="static/js/analysis_view.js"></script>
++<script src="static/js/roi_view.js"></script>
++<script src="static/js/energy_costs_view.js"></script>
++<script src="static/js/charts_view.js"></script>
++<script src="static/js/ha_publish_view.js"></script>
+ 
+ </body>
+ </html>
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/js/ha_layout.js src-supervisor/web_ui/static/js/ha_layout.js
+--- src/web_ui/static/js/ha_layout.js	2027-01-01 15:50:30.350307846 +0000
++++ src-supervisor/web_ui/static/js/ha_layout.js	2027-01-01 16:21:35.549407523 +0000
+@@ -1078,7 +1078,7 @@
+         if (window.HaPublishViewModule) return;
+         if (document.querySelector('script[src*="ha_publish_view.js"]')) return;
+         const s = document.createElement("script");
+-        s.src = "/static/js/ha_publish_view.js";
++        s.src = "static/js/ha_publish_view.js";
+         s.async = true;
+         document.body.appendChild(s);
+     }
