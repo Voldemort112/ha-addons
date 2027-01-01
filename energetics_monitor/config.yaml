@@ -1,0 +1,17 @@
+name: Energetics Monitor
+version: "0.5.1-1"
+slug: energetics_monitor
+description: Épületenergetika, hőveszteség és rezsikövetés a karolyia79/energetics-monitor alapján
+url: https://github.com/karolyia79/energetics-monitor
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:home-lightning-bolt
+panel_title: Energetika
+homeassistant_api: true
+options: {}
+schema: {}
