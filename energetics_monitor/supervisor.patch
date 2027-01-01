@@ -352,6 +352,29 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/index.html 
  
  </body>
  </html>
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/js/energy_costs_view.js src-supervisor/web_ui/static/js/energy_costs_view.js
+--- src/web_ui/static/js/energy_costs_view.js	2027-01-01 16:50:30.349236958 +0100
++++ src-supervisor/web_ui/static/js/energy_costs_view.js	2027-01-01 19:48:50.005317956 +0100
+@@ -588,6 +588,10 @@
+                             </select>
+                         </div>
+                         <div class="field">
++                            <label for="ec-sync-start">Kezdő dátum (opcionális)</label>
++                            <input type="date" id="ec-sync-start">
++                        </div>
++                        <div class="field">
+                             <label for="ec-sync-mode" data-i18n="ec.lts.mode_lbl">Ütközéskezelés</label>
+                             <select id="ec-sync-mode">
+                                 <option value="fill_missing" selected data-i18n="ec.lts.mode_fill">Csak hiányzó / 0-s napok pótlása (ajánlott)</option>
+@@ -2176,7 +2180,7 @@
+                 method: "POST",
+                 headers: { "Content-Type": "application/json" },
+                 credentials: "same-origin",
+-                body: JSON.stringify({ days_back: daysBack, mode }),
++                body: JSON.stringify({ days_back: daysBack, mode, start_date: document.getElementById("ec-sync-start")?.value || null }),
+             });
+             const data = await res.json().catch(() => ({}));
+             if (!res.ok) {
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/js/ha_layout.js src-supervisor/web_ui/static/js/ha_layout.js
 --- src/web_ui/static/js/ha_layout.js	2027-01-01 16:50:30.350307846 +0100
 +++ src-supervisor/web_ui/static/js/ha_layout.js	2027-01-01 17:21:35.549407523 +0100
