@@ -1,0 +1,244 @@
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_env.py src-supervisor/core_engine/ha_env.py
+--- src/core_engine/ha_env.py	1970-01-01 00:00:00.000000000 +0000
++++ src-supervisor/core_engine/ha_env.py	2027-01-01 15:56:59.357147125 +0000
+@@ -0,0 +1,27 @@
++"""Home Assistant kapcsolat feloldása Supervisor tokennel.
++
++HA add-onként futva a Supervisor SUPERVISOR_TOKEN környezeti változóban
++ad tokent, a Core API pedig a http://supervisor/core címen érhető el.
++Ilyenkor a tokent nem tároljuk adatbázisban: minden hívás induláskor
++kapja meg a környezettől. Supervisor token nélkül a felhasználó által
++beállított URL és token marad érvényben.
++"""
++import os
++from typing import Tuple
++
++
++def supervisor_ha_config() -> Tuple[str, str]:
++    token = os.environ.get("SUPERVISOR_TOKEN", "").strip()
++    if not token:
++        return "", ""
++    url = os.environ.get(
++        "ENERGY_SUPERVISOR_CORE_URL", "http://supervisor/core"
++    ).strip().rstrip("/")
++    return url, token
++
++
++def resolve_ha_config(ha_url: str, ha_token: str) -> Tuple[str, str]:
++    sup_url, sup_token = supervisor_ha_config()
++    if sup_token:
++        return sup_url, sup_token
++    return ha_url or "", ha_token or ""
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_lts_sync.py src-supervisor/core_engine/ha_lts_sync.py
+--- src/core_engine/ha_lts_sync.py	2027-01-01 15:50:30.332456175 +0000
++++ src-supervisor/core_engine/ha_lts_sync.py	2027-01-01 15:57:14.294530700 +0000
+@@ -536,6 +536,8 @@
+     base = (ha_url or "").strip().rstrip("/")
+     if not base:
+         raise RuntimeError(translate("ce.lts.err.no_url"))
++    if base.endswith("/core") and "supervisor" in base:
++        return base.replace("http://", "ws://").replace("https://", "wss://") + "/websocket"
+     if base.startswith("https://"):
+         return "wss://" + base[len("https://"):] + "/api/websocket"
+     if base.startswith("http://"):
+@@ -557,6 +559,8 @@
+     Lekéri a Home Assistant Long-Term Statistics napi statisztikáit
+     (recorder/statistics_during_period, period='day') WebSocket API-n keresztül.
+     """
++    from core_engine.ha_env import resolve_ha_config
++    ha_url, ha_token = resolve_ha_config(ha_url, ha_token)
+     clean_ids = [s.strip() for s in statistic_ids if s and s.strip()]
+     if not clean_ids:
+         return {}
+@@ -723,8 +727,10 @@
+     live_units: Dict[str, str] = {}
+     try:
+         r_cfg = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+-        if r_cfg and r_cfg["ha_url"] and r_cfg["ha_token"]:
+-            states = _fetch_ha_states_map(r_cfg["ha_url"], r_cfg["ha_token"])
++        from core_engine.ha_env import resolve_ha_config as _resolve_ha
++        _u, _t = _resolve_ha(r_cfg["ha_url"] if r_cfg else "", r_cfg["ha_token"] if r_cfg else "")
++        if _u and _t:
++            states = _fetch_ha_states_map(_u, _t)
+             for eid, st in states.items():
+                 u = str((st.get("attributes") or {}).get("unit_of_measurement") or "").strip()
+                 if u:
+@@ -807,10 +813,12 @@
+         ensure_sync_backup_table(conn)
+ 
+         cfg_row = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+-        if not cfg_row or not (cfg_row["ha_url"] or "").strip() or not (cfg_row["ha_token"] or "").strip():
++        from core_engine.ha_env import resolve_ha_config as _resolve_ha
++        ha_url, ha_token = _resolve_ha(
++            cfg_row["ha_url"] if cfg_row else "", cfg_row["ha_token"] if cfg_row else "")
++        if not ha_url.strip() or not ha_token.strip():
+             raise RuntimeError(translate("ce.lts.err.no_url_token"))
+-        ha_url = str(cfg_row["ha_url"]).strip()
+-        ha_token = str(cfg_row["ha_token"]).strip()
++        ha_url = ha_url.strip()
+ 
+         targets = _resolve_sync_targets(conn)
+         if utilities:
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_processor.py src-supervisor/core_engine/ha_processor.py
+--- src/core_engine/ha_processor.py	2027-01-01 15:50:30.333293992 +0000
++++ src-supervisor/core_engine/ha_processor.py	2027-01-01 15:57:07.609698695 +0000
+@@ -1256,8 +1256,11 @@
+         )
+ 
+         cfg_row = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+-        ha_url = cfg_row["ha_url"] if cfg_row else ""
+-        ha_token = cfg_row["ha_token"] if cfg_row else ""
++        from core_engine.ha_env import resolve_ha_config
++        ha_url, ha_token = resolve_ha_config(
++            cfg_row["ha_url"] if cfg_row else "",
++            cfg_row["ha_token"] if cfg_row else "")
++        ha_url = ha_url
+ 
+         room_cals = {
+             int(r["room_id"]): dict(r)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/param_calibrator.py src-supervisor/core_engine/param_calibrator.py
+--- src/core_engine/param_calibrator.py	2027-01-01 15:50:30.334903970 +0000
++++ src-supervisor/core_engine/param_calibrator.py	2027-01-01 15:57:07.612985810 +0000
+@@ -684,6 +684,8 @@
+ 
+ 
+ def _fetch_single_ha_state(ha_url: str, ha_token: str, entity_id: str) -> Optional[Dict[str, Any]]:
++    from core_engine.ha_env import resolve_ha_config
++    ha_url, ha_token = resolve_ha_config(ha_url, ha_token)
+     if not ha_url or not ha_token or not entity_id:
+         return None
+     url = f"{ha_url.rstrip('/')}/api/states/{urllib.parse.quote(entity_id.strip())}"
+@@ -776,6 +778,8 @@
+ 
+ 
+ def _fetch_ha_history(ha_url: str, ha_token: str, entity_ids: List[str], hours: int = 24) -> Dict[str, List[Dict[str, Any]]]:
++    from core_engine.ha_env import resolve_ha_config
++    ha_url, ha_token = resolve_ha_config(ha_url, ha_token)
+     if not ha_url or not ha_token or not entity_ids:
+         return {}
+     start_dt = datetime.now(timezone.utc) - timedelta(hours=hours)
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/common.py src-supervisor/web_ui/dashboard/common.py
+--- src/web_ui/dashboard/common.py	2027-01-01 15:50:30.340202394 +0000
++++ src-supervisor/web_ui/dashboard/common.py	2027-01-01 15:57:07.604593901 +0000
+@@ -80,6 +80,8 @@
+ 
+ 
+ def _fetch_ha_states_map(ha_url: str, ha_token: str) -> Dict[str, Dict[str, Any]]:
++    from core_engine.ha_env import resolve_ha_config
++    ha_url, ha_token = resolve_ha_config(ha_url, ha_token)
+     if not ha_url or not ha_token:
+         return {}
+     now = time.monotonic()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/energy_costs_routes.py src-supervisor/web_ui/dashboard/energy_costs_routes.py
+--- src/web_ui/dashboard/energy_costs_routes.py	2027-01-01 15:50:30.341148662 +0000
++++ src-supervisor/web_ui/dashboard/energy_costs_routes.py	2027-01-01 15:57:14.287791832 +0000
+@@ -1320,8 +1320,10 @@
+         conn = get_db()
+         try:
+             r = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+-            if r and r["ha_url"] and r["ha_token"]:
+-                all_states = _fetch_ha_states_map(r["ha_url"], r["ha_token"])
++            from core_engine.ha_env import resolve_ha_config as _resolve_ha
++            _u, _t = _resolve_ha(r["ha_url"] if r else "", r["ha_token"] if r else "")
++            if _u and _t:
++                all_states = _fetch_ha_states_map(_u, _t)
+         except sqlite3.Error:
+             pass
+         finally:
+@@ -1443,8 +1445,10 @@
+     # 2. Élő HA szenzorok lekérése
+     try:
+         cfg_row = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+-        if cfg_row and cfg_row["ha_url"] and cfg_row["ha_token"]:
+-            states = _fetch_ha_states_map(cfg_row["ha_url"], cfg_row["ha_token"])
++        from core_engine.ha_env import resolve_ha_config as _resolve_ha
++        _u, _t = _resolve_ha(cfg_row["ha_url"] if cfg_row else "", cfg_row["ha_token"] if cfg_row else "")
++        if _u and _t:
++            states = _fetch_ha_states_map(_u, _t)
+             for eid, st in sorted(states.items()):
+                 if not eid.startswith(("sensor.", "input_number.", "counter.")):
+                     continue
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/heating_routes.py src-supervisor/web_ui/dashboard/heating_routes.py
+--- src/web_ui/dashboard/heating_routes.py	2027-01-01 15:50:30.342432653 +0000
++++ src-supervisor/web_ui/dashboard/heating_routes.py	2027-01-01 15:57:14.289350903 +0000
+@@ -187,10 +187,12 @@
+ def _list_level_entity_candidates(conn) -> List[Dict[str, Any]]:
+     """Összegyűjti a HA-ból a választható fokozat-segédentitásokat (select.*, input_select.*, number.*, input_number.*)."""
+     cfg_row = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+-    if not cfg_row or not cfg_row["ha_url"] or not cfg_row["ha_token"]:
++    from core_engine.ha_env import resolve_ha_config as _resolve_ha
++    _u, _t = _resolve_ha(cfg_row["ha_url"] if cfg_row else "", cfg_row["ha_token"] if cfg_row else "")
++    if not _u or not _t:
+         return []
+ 
+-    states_map = _fetch_ha_states_map(cfg_row["ha_url"], cfg_row["ha_token"]) or {}
++    states_map = _fetch_ha_states_map(_u, _t) or {}
+     out: List[Dict[str, Any]] = []
+     for eid, st_obj in states_map.items():
+         if not eid.startswith(("select.", "input_select.", "number.", "input_number.")):
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/ha_routes.py src-supervisor/web_ui/ha_routes.py
+--- src/web_ui/ha_routes.py	2027-01-01 15:50:30.343908218 +0000
++++ src-supervisor/web_ui/ha_routes.py	2027-01-01 15:57:07.605029014 +0000
+@@ -9,6 +9,7 @@
+ from pydantic import BaseModel
+ 
+ from web_ui.i18n import get_request_lang, translate
++from core_engine.ha_env import resolve_ha_config, supervisor_ha_config
+ 
+ router = APIRouter(prefix="/api/ha", tags=["Home Assistant"])
+ 
+@@ -61,6 +62,7 @@
+ 
+ 
+ def _fetch_ha_states(ha_url: str, ha_token: str, lang: str = "hu"):
++    ha_url, ha_token = resolve_ha_config(ha_url, ha_token)
+     url = ha_url.rstrip("/") + "/api/states"
+     req = urllib.request.Request(
+         url,
+@@ -91,6 +93,9 @@
+     conn = get_db()
+     row = conn.execute("SELECT ha_url, ha_token FROM ha_config WHERE id = 1").fetchone()
+     conn.close()
++    sup_url, sup_token = supervisor_ha_config()
++    if sup_token:
++        return {"ha_url": sup_url, "has_token": True, "supervisor": True}
+     if not row:
+         return {"ha_url": "http://homeassistant.local:8123", "has_token": False}
+     return {"ha_url": row["ha_url"], "has_token": bool(row["ha_token"])}
+@@ -99,6 +104,10 @@
+ @router.post("/config")
+ def save_ha_config(cfg: HaConfigModel, request: Request):
+     lang = get_request_lang(request)
++    sup_url, sup_token = supervisor_ha_config()
++    if sup_token:
++        # Supervisor módban a tokent nem tároljuk adatbázisban.
++        return {"status": "ok", "supervisor": True}
+     url = _validate_ha_url(cfg.ha_url, lang=lang)
+     conn = get_db()
+     try:
+@@ -116,8 +125,9 @@
+ @router.post("/test-connection")
+ def test_ha_connection(cfg: HaConfigModel, request: Request):
+     lang = get_request_lang(request)
+-    url = _validate_ha_url(cfg.ha_url, lang=lang)
+-    token = cfg.ha_token.strip()
++    url, token = resolve_ha_config(cfg.ha_url, cfg.ha_token)
++    url = _validate_ha_url(url, lang=lang)
++    token = token.strip()
+     if not token:
+         conn = get_db()
+         try:
+@@ -142,9 +152,11 @@
+     saved_map = {r["entity_id"]: dict(r) for r in saved_rows}
+     live_states = []
+ 
+-    if cfg and cfg["ha_url"] and cfg["ha_token"]:
++    _url, _token = resolve_ha_config(
++        cfg["ha_url"] if cfg else "", cfg["ha_token"] if cfg else "")
++    if _url and _token:
+         try:
+-            live_states = _fetch_ha_states(cfg["ha_url"], cfg["ha_token"], lang=lang)
++            live_states = _fetch_ha_states(_url, _token, lang=lang)
+         except HTTPException:
+             live_states = []
+ 
