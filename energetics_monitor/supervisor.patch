@@ -1,6 +1,6 @@
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_env.py src-supervisor/core_engine/ha_env.py
---- src/core_engine/ha_env.py	1970-01-01 00:00:00.000000000 +0000
-+++ src-supervisor/core_engine/ha_env.py	2027-01-01 15:56:59.357147125 +0000
+--- src/core_engine/ha_env.py	1970-01-01 01:00:00.000000000 +0100
++++ src-supervisor/core_engine/ha_env.py	2027-01-01 16:56:59.357147125 +0100
 @@ -0,0 +1,27 @@
 +"""Home Assistant kapcsolat feloldása Supervisor tokennel.
 +
@@ -30,8 +30,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_env.py src
 +        return sup_url, sup_token
 +    return ha_url or "", ha_token or ""
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_lts_sync.py src-supervisor/core_engine/ha_lts_sync.py
---- src/core_engine/ha_lts_sync.py	2027-01-01 15:50:30.332456175 +0000
-+++ src-supervisor/core_engine/ha_lts_sync.py	2027-01-01 15:57:14.294530700 +0000
+--- src/core_engine/ha_lts_sync.py	2027-01-01 16:50:30.332456175 +0100
++++ src-supervisor/core_engine/ha_lts_sync.py	2027-01-01 16:57:14.294530700 +0100
 @@ -536,6 +536,8 @@
      base = (ha_url or "").strip().rstrip("/")
      if not base:
@@ -80,8 +80,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_lts_sync.p
          targets = _resolve_sync_targets(conn)
          if utilities:
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_processor.py src-supervisor/core_engine/ha_processor.py
---- src/core_engine/ha_processor.py	2027-01-01 15:50:30.333293992 +0000
-+++ src-supervisor/core_engine/ha_processor.py	2027-01-01 15:57:07.609698695 +0000
+--- src/core_engine/ha_processor.py	2027-01-01 16:50:30.333293992 +0100
++++ src-supervisor/core_engine/ha_processor.py	2027-01-01 19:04:16.873947276 +0100
 @@ -1256,8 +1256,11 @@
          )
  
@@ -96,9 +96,30 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/ha_processor.
  
          room_cals = {
              int(r["room_id"]): dict(r)
+@@ -1398,7 +1401,7 @@
+     heated_room_temps: List[float] = []
+     for rt in room_temp_items:
+         gname = (rt.get("group_name") or "").lower()
+-        val = rt.get("num_val")
++        val = _extract_temp_from_item(rt)
+         if val is None:
+             continue
+         if "kazán" in gname or "pince" in gname or "műhely" in gname:
+@@ -1591,8 +1594,9 @@
+ 
+         r_temp = None
+         for rt in room_temp_items:
+-            if _room_name_matches(rt.get("group_name") or "", r_name) and rt.get("num_val") is not None:
+-                r_temp = rt["num_val"]
++            _rt_val = _extract_temp_from_item(rt)
++            if _room_name_matches(rt.get("group_name") or "", r_name) and _rt_val is not None:
++                r_temp = _rt_val
+                 break
+ 
+         room_all_therms = [
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/param_calibrator.py src-supervisor/core_engine/param_calibrator.py
---- src/core_engine/param_calibrator.py	2027-01-01 15:50:30.334903970 +0000
-+++ src-supervisor/core_engine/param_calibrator.py	2027-01-01 15:57:07.612985810 +0000
+--- src/core_engine/param_calibrator.py	2027-01-01 16:50:30.334903970 +0100
++++ src-supervisor/core_engine/param_calibrator.py	2027-01-01 16:57:07.612985810 +0100
 @@ -684,6 +684,8 @@
  
  
@@ -118,8 +139,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/core_engine/param_calibra
          return {}
      start_dt = datetime.now(timezone.utc) - timedelta(hours=hours)
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/common.py src-supervisor/web_ui/dashboard/common.py
---- src/web_ui/dashboard/common.py	2027-01-01 15:50:30.340202394 +0000
-+++ src-supervisor/web_ui/dashboard/common.py	2027-01-01 15:57:07.604593901 +0000
+--- src/web_ui/dashboard/common.py	2027-01-01 16:50:30.340202394 +0100
++++ src-supervisor/web_ui/dashboard/common.py	2027-01-01 19:04:16.866099149 +0100
 @@ -80,6 +80,8 @@
  
  
@@ -129,9 +150,20 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/common.p
      if not ha_url or not ha_token:
          return {}
      now = time.monotonic()
+@@ -152,6 +154,10 @@
+         raw_state = live.get("state") if live else None
+         unit = row.get("unit") or attrs.get("unit_of_measurement") or ""
+         num_val = safe_float(raw_state)
++        if num_val is None:
++            # climate entitásoknál az állapot szöveg (heat/off),
++            # a mért hőmérséklet a current_temperature attribútumban van
++            num_val = safe_float(attrs.get("current_temperature"))
+ 
+         item = {
+             "entity_id": eid,
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/energy_costs_routes.py src-supervisor/web_ui/dashboard/energy_costs_routes.py
---- src/web_ui/dashboard/energy_costs_routes.py	2027-01-01 15:50:30.341148662 +0000
-+++ src-supervisor/web_ui/dashboard/energy_costs_routes.py	2027-01-01 15:57:14.287791832 +0000
+--- src/web_ui/dashboard/energy_costs_routes.py	2027-01-01 16:50:30.341148662 +0100
++++ src-supervisor/web_ui/dashboard/energy_costs_routes.py	2027-01-01 16:57:14.287791832 +0100
 @@ -1320,8 +1320,10 @@
          conn = get_db()
          try:
@@ -159,8 +191,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/energy_c
                  if not eid.startswith(("sensor.", "input_number.", "counter.")):
                      continue
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/heating_routes.py src-supervisor/web_ui/dashboard/heating_routes.py
---- src/web_ui/dashboard/heating_routes.py	2027-01-01 15:50:30.342432653 +0000
-+++ src-supervisor/web_ui/dashboard/heating_routes.py	2027-01-01 15:57:14.289350903 +0000
+--- src/web_ui/dashboard/heating_routes.py	2027-01-01 16:50:30.342432653 +0100
++++ src-supervisor/web_ui/dashboard/heating_routes.py	2027-01-01 16:57:14.289350903 +0100
 @@ -187,10 +187,12 @@
  def _list_level_entity_candidates(conn) -> List[Dict[str, Any]]:
      """Összegyűjti a HA-ból a választható fokozat-segédentitásokat (select.*, input_select.*, number.*, input_number.*)."""
@@ -177,8 +209,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/dashboard/heating_
      for eid, st_obj in states_map.items():
          if not eid.startswith(("select.", "input_select.", "number.", "input_number.")):
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/ha_routes.py src-supervisor/web_ui/ha_routes.py
---- src/web_ui/ha_routes.py	2027-01-01 15:50:30.343908218 +0000
-+++ src-supervisor/web_ui/ha_routes.py	2027-01-01 15:57:07.605029014 +0000
+--- src/web_ui/ha_routes.py	2027-01-01 16:50:30.343908218 +0100
++++ src-supervisor/web_ui/ha_routes.py	2027-01-01 16:57:07.605029014 +0100
 @@ -9,6 +9,7 @@
  from pydantic import BaseModel
  
@@ -243,8 +275,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/ha_routes.py src-s
              live_states = []
  
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/index.html src-supervisor/web_ui/static/index.html
---- src/web_ui/static/index.html	2027-01-01 15:50:30.345816873 +0000
-+++ src-supervisor/web_ui/static/index.html	2027-01-01 16:21:35.547594761 +0000
+--- src/web_ui/static/index.html	2027-01-01 16:50:30.345816873 +0100
++++ src-supervisor/web_ui/static/index.html	2027-01-01 17:21:35.547594761 +0100
 @@ -1,6 +1,22 @@
  <!DOCTYPE html>
  <html lang="hu">
@@ -321,8 +353,8 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/index.html 
  </body>
  </html>
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/js/ha_layout.js src-supervisor/web_ui/static/js/ha_layout.js
---- src/web_ui/static/js/ha_layout.js	2027-01-01 15:50:30.350307846 +0000
-+++ src-supervisor/web_ui/static/js/ha_layout.js	2027-01-01 16:21:35.549407523 +0000
+--- src/web_ui/static/js/ha_layout.js	2027-01-01 16:50:30.350307846 +0100
++++ src-supervisor/web_ui/static/js/ha_layout.js	2027-01-01 17:21:35.549407523 +0100
 @@ -1078,7 +1078,7 @@
          if (window.HaPublishViewModule) return;
          if (document.querySelector('script[src*="ha_publish_view.js"]')) return;
