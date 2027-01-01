@@ -1,0 +1,66 @@
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/app.py src-ach/web_ui/app.py
+--- src/web_ui/app.py	2027-01-01 16:50:30.338938617 +0100
++++ src-ach/web_ui/app.py	2027-01-01 23:04:03.888705070 +0100
+@@ -142,6 +142,7 @@
+     total_area_m2: float
+     ceiling_height_m: Optional[float] = 2.7
+     heated_floors: Optional[int] = 1
++    air_change_rate: Optional[float] = None
+ 
+ class BuildingEnvelopeModel(BaseModel):
+     wall_material: str
+@@ -281,6 +282,10 @@
+ # --- Épület alapok ---
+ def _ensure_building_floors_column(conn: sqlite3.Connection) -> None:
+     ensure_building_structure_schema(conn)
++    cols = [r[1] for r in conn.execute("PRAGMA table_info(building_settings)").fetchall()]
++    if "air_change_rate" not in cols:
++        conn.execute("ALTER TABLE building_settings ADD COLUMN air_change_rate REAL")
++        conn.commit()
+ 
+ 
+ def _normalize_slab_layer_payload(sl: SlabLayerCreateModel, lang: str = "hu") -> Dict[str, Any]:
+@@ -401,8 +406,9 @@
+     conn = get_db()
+     _ensure_building_floors_column(conn)
+     conn.execute(
+-        "UPDATE building_settings SET address = ?, total_area_m2 = ?, ceiling_height_m = ?, heated_floors = ? WHERE id = 1",
+-        (data.address, data.total_area_m2, data.ceiling_height_m, heated_floors),
++        "UPDATE building_settings SET address = ?, total_area_m2 = ?, ceiling_height_m = ?, heated_floors = ?, air_change_rate = ? WHERE id = 1",
++        (data.address, data.total_area_m2, data.ceiling_height_m, heated_floors,
++         data.air_change_rate if (data.air_change_rate is not None and data.air_change_rate > 0) else None),
+     )
+     conn.commit()
+     conn.close()
+diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/index.html src-ach/web_ui/static/index.html
+--- src/web_ui/static/index.html	2027-01-01 16:50:30.345816873 +0100
++++ src-ach/web_ui/static/index.html	2027-01-01 23:04:03.896305456 +0100
+@@ -302,6 +302,10 @@
+                     <label data-i18n="settings.building.floors">Fűtött szintek száma</label>
+                     <input type="number" min="1" max="10" step="1" id="b-floors" placeholder="1">
+                 </div>
++                <div class="field">
++                    <label>Légcsere-szám (1/h)</label>
++                    <input type="number" min="0.05" max="2" step="0.05" id="b-ach" placeholder="0.35">
++                </div>
+             </div>
+             <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+                 <button class="btn" onclick="saveBuilding()" data-i18n="settings.building.btn_save">Épület alapadatok mentése</button>
+@@ -1308,6 +1312,7 @@
+         document.getElementById('b-height').value = data.ceiling_height_m || 2.7;
+         const floorsVal = parseInt(data.heated_floors, 10);
+         document.getElementById('b-floors').value = (Number.isFinite(floorsVal) && floorsVal >= 1) ? floorsVal : 1;
++        document.getElementById('b-ach').value = data.air_change_rate ?? '';
+ 
+         document.getElementById('env-wall-mat').value = data.wall_material || 'brick_old';
+         document.getElementById('env-wall-cm').value = data.wall_thickness_cm ?? 30;
+@@ -1332,7 +1337,8 @@
+                 address: document.getElementById('b-address').value,
+                 total_area_m2: parseFloat(document.getElementById('b-area').value) || 0,
+                 ceiling_height_m: parseFloat(document.getElementById('b-height').value) || 2.7,
+-                heated_floors: heatedFloors
++                heated_floors: heatedFloors,
++                air_change_rate: parseFloat(document.getElementById('b-ach').value) || null
+             })
+         });
+         showToast(t('settings.building.toast_saved', null, 'Épület alapadatok elmentve!'));
