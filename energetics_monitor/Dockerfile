@@ -16,6 +16,12 @@ COPY supervisor.patch /tmp/supervisor.patch
 RUN cd /app && patch -p1 --dry-run < /tmp/supervisor.patch \
     && patch -p1 < /tmp/supervisor.patch
 
+# Légcsere-szám mező az Épület alapadatai között (air_change_rate),
+# az upstream felületen nincs hozzá szerkesztőmező.
+COPY airchange.patch /tmp/airchange.patch
+RUN cd /app && patch -p1 --dry-run < /tmp/airchange.patch \
+    && patch -p1 < /tmp/airchange.patch
+
 WORKDIR /app
 RUN pip install --no-cache-dir -r requirements.txt
 
