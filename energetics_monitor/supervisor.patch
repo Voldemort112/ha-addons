@@ -354,7 +354,7 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/index.html 
  </html>
 diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/js/energy_costs_view.js src-supervisor/web_ui/static/js/energy_costs_view.js
 --- src/web_ui/static/js/energy_costs_view.js	2027-01-01 16:50:30.349236958 +0100
-+++ src-supervisor/web_ui/static/js/energy_costs_view.js	2027-01-01 19:48:50.005317956 +0100
++++ src-supervisor/web_ui/static/js/energy_costs_view.js	2027-01-01 19:58:15.022411617 +0100
 @@ -588,6 +588,10 @@
                              </select>
                          </div>
@@ -366,7 +366,18 @@ diff -ruN '--exclude=.git' '--exclude=__pycache__' src/web_ui/static/js/energy_c
                              <label for="ec-sync-mode" data-i18n="ec.lts.mode_lbl">Ütközéskezelés</label>
                              <select id="ec-sync-mode">
                                  <option value="fill_missing" selected data-i18n="ec.lts.mode_fill">Csak hiányzó / 0-s napok pótlása (ajánlott)</option>
-@@ -2176,7 +2180,7 @@
+@@ -2155,9 +2159,7 @@
+             ? tr("ec.lts.confirm_overwrite")
+             : tr("ec.lts.confirm_fill");
+ 
+-        if (!confirm(tr("ec.lts.confirm_prompt", { days: daysBack, desc: modeDesc }))) {
+-            return;
+-        }
++        // confirm() ingress iframe-ben nem jelenik meg, ezért kihagyva
+ 
+         if (btn) {
+             btn.disabled = true;
+@@ -2176,7 +2178,7 @@
                  method: "POST",
                  headers: { "Content-Type": "application/json" },
                  credentials: "same-origin",
